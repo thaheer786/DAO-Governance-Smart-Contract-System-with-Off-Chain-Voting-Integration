@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+  # Hardhat Node - Local blockchain for development and testing
+  hardhat-node:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dao-hardhat-node
+    ports:
+      - "8545:8545"
+    networks:
+      - dao-network
+    volumes:
+      - ./:/app
+      - /app/node_modules
+    command: npx hardhat node
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8545"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Development environment for contract interaction
+  dao-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dao-dev-environment
+    depends_on:
+      hardhat-node:
+        condition: service_healthy
+    networks:
+      - dao-network
+    volumes:
+      - ./:/app
+      - /app/node_modules
+    environment:
+      - HARDHAT_NETWORK=localhost
+    stdin_open: true
+    tty: true
+    command: /bin/sh
+
+  # Test runner service
+  dao-test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dao-test-runner
+    networks:
+      - dao-network
+    volumes:
+      - ./:/app
+      - /app/node_modules
+    command: npm test
+    profiles:
+      - test
+
+  # Deployment service
+  dao-deploy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dao-deploy
+    depends_on:
+      hardhat-node:
+        condition: service_healthy
+    networks:
+      - dao-network
+    volumes:
+      - ./:/app
+      - /app/node_modules
+    environment:
+      - HARDHAT_NETWORK=localhost
+    command: npm run deploy:local
+    profiles:
+      - deploy
+
+networks:
+  dao-network:
+    driver: bridge
+
+volumes:
+  node_modules:
